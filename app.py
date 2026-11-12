@@ -13,8 +13,38 @@ from takeoff.pipeline import run_takeoff
 from takeoff.sample import make_sample_plan
 
 st.set_page_config(page_title="Takeoff", layout="wide")
-st.title("Takeoff")
-st.caption("Sewer and stormwater manhole schedule from PDF plans. Prototype.")
+st.markdown(
+    """
+    <style>
+    .block-container { padding-top: 4.5rem; }
+    .takeoff-banner {
+        background: linear-gradient(100deg, #0B1F3A 0%, #17335C 60%, #2A5C9A 100%);
+        border-radius: 14px; padding: 1.5rem 1.9rem; margin-bottom: 1.3rem;
+        border-bottom: 4px solid #6BB8F2;
+    }
+    .takeoff-banner h1 { color: #FFFFFF; font-size: 2rem; margin: 0; padding: 0; letter-spacing: 0.01em; }
+    .takeoff-banner p { color: #A9D4F7; margin: 0.3rem 0 0 0; font-size: 0.98rem; }
+    [data-testid="stMetric"] {
+        background: #FFFFFF; border: 1px solid #C5DDF5; border-left: 5px solid #6BB8F2;
+        border-radius: 10px; padding: 0.85rem 1.1rem;
+        box-shadow: 0 1px 3px rgba(11, 31, 58, 0.06);
+    }
+    [data-testid="stMetricLabel"] { color: #47658C; }
+    [data-testid="stMetricValue"] { color: #0B1F3A; font-weight: 700; }
+    .stDownloadButton button {
+        background: #0B1F3A; color: #FFFFFF; border: 1px solid #0B1F3A; font-weight: 600;
+    }
+    .stDownloadButton button:hover { background: #1D6FB8; border-color: #1D6FB8; color: #FFFFFF; }
+    .stTabs [data-baseweb="tab"] { font-weight: 600; }
+    [data-testid="stSidebar"] h2 { color: #8CC8F5; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; }
+    </style>
+    <div class="takeoff-banner">
+      <h1>Takeoff</h1>
+      <p>Sewer and stormwater manhole schedules from PDF plans &middot; Prototype</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 with st.sidebar:
     st.header("Plan")
@@ -56,11 +86,12 @@ with schedule_tab:
         table = pd.DataFrame([manhole_row(mh) for mh in manholes], columns=COLUMNS)
 
         def highlight(row):
-            colour = "background-color: #FFE699; color: #000000" if row["Status"] == "CHECK" else ""
+            colour = "background-color: #FFE8A3; color: #0B1F3A" if row["Status"] == "CHECK" else ""
             return [colour] * len(row)
 
-        st.dataframe(table.style.apply(highlight, axis=1).format(precision=3, na_rep=""),
-                     hide_index=True, width="stretch")
+        for name in COLUMNS[1:5]:  # levels, depth, offset: 3 decimals, blank when missing
+            table[name] = table[name].map(lambda v: "" if pd.isna(v) else f"{v:.3f}")
+        st.dataframe(table.style.apply(highlight, axis=1), hide_index=True, width="stretch")
         if to_check:
             st.warning(f"{to_check} row(s) need checking against the drawing before this goes to a supplier.")
         left, right = st.columns(2)

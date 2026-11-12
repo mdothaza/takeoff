@@ -48,7 +48,7 @@ def schedule_to_excel(manholes: list[Manhole]) -> bytes:
     ws.append(COLUMNS)
     for cell in ws[1]:
         cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = PatternFill("solid", fgColor="1F3A5F")
+        cell.fill = PatternFill("solid", fgColor="0B1F3A")
         cell.alignment = Alignment(horizontal="center", wrap_text=True)
 
     check_fill = PatternFill("solid", fgColor="FFE699")
