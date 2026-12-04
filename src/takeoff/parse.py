@@ -14,7 +14,7 @@ import re
 from .extract import TextItem
 from .model import Manhole
 
-MH_RE = re.compile(r"^MH\s+(\S+)$", re.IGNORECASE)
+MH_RE = re.compile(r"^MH\s+(\S*\d\S*)$", re.IGNORECASE)  # the ID must contain a digit
 VALUE_RES = {
     "surface_level": re.compile(r"^SL\s+(-?\d+(?:\.\d+)?)$", re.IGNORECASE),
     "invert_level": re.compile(r"^IL\s+(-?\d+(?:\.\d+)?)$", re.IGNORECASE),

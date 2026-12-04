@@ -6,7 +6,7 @@ if not exist ".venv\Scripts\python.exe" (
   pause
   exit /b 1
 )
-".venv\Scripts\python.exe" -c "import streamlit" >nul 2>nul
+".venv\Scripts\python.exe" -c "import streamlit, skimage, scipy, networkx, cv2" >nul 2>nul
 if errorlevel 1 (
   echo Installing the web app packages, this takes a minute ...
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt

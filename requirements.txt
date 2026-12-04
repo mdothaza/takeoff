@@ -3,3 +3,7 @@ openpyxl
 pytest
 streamlit
 pandas
+scipy
+scikit-image
+networkx
+opencv-python-headless

@@ -1,11 +1,13 @@
 """Run the whole takeoff: PDF in, manholes + Excel + marked-up PDF out."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pymupdf
 
-from .annotate import annotate_pdf
-from .export import schedule_to_excel
+from .annotate import annotate_pdf, annotate_pipes, annotate_structures
+from .export import schedule_to_excel, structures_to_excel
 from .extract import TextItem, extract_text_items
+from .longsection import Structure, apply_aspro_rules, read_network
+from .measure import PipeRow, build_pipe_rows, measure_document
 from .model import Manhole
 from .parse import parse_manholes
 
@@ -17,18 +19,38 @@ class TakeoffResult:
     page_count: int
     excel: bytes
     marked_up_pdf: bytes
+    structures: list[Structure] = field(default_factory=list)
+    aspro: dict = field(default_factory=dict)
+    structure_excel: bytes = b""
+    long_section_pages: list[int] = field(default_factory=list)
+    pipe_rows: list[PipeRow] = field(default_factory=list)
+    plan_pages: list[int] = field(default_factory=list)
+    plan_scales: dict = field(default_factory=dict)
 
 
 def run_takeoff(pdf_bytes: bytes, aspro_depth: float = 1.5) -> TakeoffResult:
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     items = extract_text_items(doc)
     manholes = parse_manholes(items, aspro_depth=aspro_depth)
+    structures, pipes = read_network(doc)
+    aspro = apply_aspro_rules(structures, aspro_depth)
+    plans, measurements = measure_document(doc, structures, pipes) if structures else ([], [])
+    pipe_rows = build_pipe_rows(pipes, measurements, structures)
+    annotate_structures(doc, structures, aspro)
+    annotate_pipes(doc, pipe_rows)
     result = TakeoffResult(
         manholes=manholes,
         text_items=items,
         page_count=doc.page_count,
         excel=schedule_to_excel(manholes),
         marked_up_pdf=annotate_pdf(doc, manholes),
+        structures=structures,
+        aspro=aspro,
+        structure_excel=structures_to_excel(structures, aspro, pipe_rows) if structures else b"",
+        long_section_pages=sorted({o.page for s in structures for o in s.occurrences}),
+        pipe_rows=pipe_rows,
+        plan_pages=sorted({p.page for p in plans}),
+        plan_scales={p.page: p.scale_note for p in plans},
     )
     doc.close()
     return result
