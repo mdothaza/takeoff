@@ -9,6 +9,7 @@ from .outputs.pdf_markups import annotate_pdf, annotate_pipes, annotate_structur
 from .readers.long_sections import Structure, apply_aspro_rules, markup_count, read_network
 from .readers.pdf_text import TextItem, extract_text_items
 from .readers.plan_labels import Manhole, parse_manholes
+from .readers.title_block import project_info
 
 
 @dataclass
@@ -26,6 +27,8 @@ class TakeoffResult:
     plan_pages: list[int] = field(default_factory=list)
     plan_scales: dict = field(default_factory=dict)
     markup_pages: list[int] = field(default_factory=list)   # red as-constructed values ignored
+    plan_points: dict = field(default_factory=dict)    # (network, name) -> [(page, x, y)] on layout plans
+    project: dict = field(default_factory=dict)        # name / stage / status from the title blocks
 
 
 def run_takeoff(pdf_bytes: bytes, aspro_depth: float = 1.5) -> TakeoffResult:
@@ -54,6 +57,16 @@ def run_takeoff(pdf_bytes: bytes, aspro_depth: float = 1.5) -> TakeoffResult:
         plan_pages=sorted({p.page for p in plans}),
         plan_scales={p.page: p.scale_note for p in plans},
         markup_pages=markup_pages,
+        plan_points={key: pts for key, pts in _plan_points(plans).items()},
+        project=project_info(doc),
     )
     doc.close()
     return result
+
+
+def _plan_points(plans) -> dict:
+    out: dict = {}
+    for plan in plans:
+        for name, pt in plan.points.items():
+            out.setdefault((plan.network, name), []).append((pt.page, round(float(pt.x), 1), round(float(pt.y), 1)))
+    return out

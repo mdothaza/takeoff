@@ -149,6 +149,7 @@ class Structure:
     connected_to: set[str] = field(default_factory=set)
     notes: list[str] = field(default_factory=list)
     greyed: bool = False
+    variants: dict[str, set] = field(default_factory=dict)   # description as written -> sheets
 
     @property
     def lowest_invert(self) -> float | None:
@@ -453,9 +454,8 @@ def read_page_with_pipes(page: pymupdf.Page):
                 setattr(s, "easting" if m.group(1) == "E" else "northing", float(m.group(2)))
         if _greyed(name_line, name_colour):
             s.greyed = True
-        if s.greyed and not s.name.upper().startswith("EX"):   # EX names already say so
-            s.notes.append(f"drawn greyed out on sheet {page.number + 1}: usually existing "
-                           "or not part of this stage")
+        if s.description:
+            s.variants[s.description] = {page.number + 1}
         chain = [v for v in (_number(l.text) for l in col.get("chainage", [])) if v is not None]
         occ = Occurrence(page=page.number + 1,
                          rect=(name_line.x0, name_line.y0, name_line.x1, name_line.y1),
@@ -484,11 +484,8 @@ def _merge(into: Structure, other: Structure) -> None:
         if all(abs(v - w) > 0.0005 for w in into.inverts):
             into.inverts.append(v)
     into.drawn_depths += other.drawn_depths
-    a, b = (set(re.findall(r"[A-Z0-9Ø.]+", d.upper())) for d in (into.description, other.description))
-    if a and b and not (a <= b or b <= a):
-        sheets = lambda st: ", ".join(str(p) for p in sorted({o.page for o in st.occurrences}))
-        into.notes.append(f"type differs between sheets: '{into.description}' (sheet "
-                          f"{sheets(into)}) vs '{other.description}' (sheet {sheets(other)})")
+    for d, pages in other.variants.items():
+        into.variants.setdefault(d, set()).update(pages)
     if len(other.description) > len(into.description):
         into.description = other.description
     into.lid = into.lid or other.lid
@@ -531,8 +528,10 @@ def read_network(doc: pymupdf.Document) -> tuple[list[Structure], list[Pipe]]:
 
     structures = [merged[k] for k in order]
     for s in structures:
-        if not s.greyed:    # greyed only where shown for reference on another line
-            s.notes = [n for n in s.notes if not n.startswith("drawn greyed out")]
+        if s.greyed and not s.name.upper().startswith("EX"):     # EX names already say so
+            sheets = ", ".join(str(p) for p in s.pages)
+            s.notes.append(f"drawn greyed out (sheet {sheets}): usually existing or not part of this stage")
+        _check_variants(s)
         if s.surface_level is None:
             s.notes.append("surface level not found")
         if not s.inverts:
@@ -544,6 +543,17 @@ def read_network(doc: pymupdf.Document) -> tuple[list[Structure], list[Pipe]]:
             s.notes.append("depth is zero or negative")
     _flag_odd_ids(structures)
     return structures, list(pipes.values())
+
+
+def _check_variants(s: Structure) -> None:
+    """Flag a structure whose type is written differently on different sheets
+    (one wording that merely adds words to another is fine)."""
+    words = {d: set(re.findall(r"[A-Z0-9Ø.]+", d.upper())) for d in s.variants}
+    distinct = [d for d in words if not any(words[d] < words[e] for e in words if e != d)]
+    unique = list({frozenset(words[d]): d for d in distinct}.values())
+    if len(unique) > 1:
+        s.notes.append("type differs between sheets: " + " vs ".join(
+            f"'{d}' (sheet {', '.join(str(p) for p in sorted(s.variants[d]))})" for d in unique))
 
 
 def slash_variants(name: str) -> list[str]:

@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f2f4f5; --card: #ffffff; --line: #e2e7ea; --line-soft: #edf0f2;
+    --ink: #11242c; --muted: #5f6f77; --faint: #8b989e;
+    --green: #8fd88a; --green-bg: #e7f4e1; --green-line: #c3e2b7; --green-ink: #1f4a2c;
+    --amber: #d98a1c; --amber-bg: #fdf2de; --amber-line: #f2d6a2;
+    --sw: #2d6cb5; --sew: #c0562f; --wat: #12876a; --mh: #5b4bb5;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
+  button { font: inherit; color: inherit; }
+  .wb { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(340px, 1fr); gap: 18px;
+    height: 100vh; padding: 2px 2px 6px; }
+  .wb.full { grid-template-columns: minmax(0, 1fr); }
+  .wb.full .items { display: none; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    box-shadow: 0 1px 2px rgba(17, 36, 44, .04); }
+
+  /* ---------------------------------------------------------------- drawing card */
+  .card-head { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid var(--line-soft); }
+  .tile { width: 44px; height: 44px; border-radius: 12px; background: #f1f4f5; border: 1px solid var(--line);
+    display: grid; place-items: center; flex: none; color: var(--muted); }
+  .head-text { min-width: 0; }
+  .head-text .t { font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+  .head-text .s { color: var(--muted); font-size: 13px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sheet-pick { margin-left: auto; position: relative; display: flex; align-items: center; min-width: 0; }
+  .sheet-pick svg { position: absolute; left: 12px; pointer-events: none; color: var(--muted); }
+  .sheet-pick select { appearance: none; -webkit-appearance: none; border: 1px solid var(--line); border-radius: 12px;
+    background: #fff; padding: 10px 38px 10px 38px; font: inherit; font-weight: 600; font-size: 14px; color: var(--ink);
+    min-width: 280px; max-width: 100%; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235f6f77' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center; }
+  .toolbar { display: flex; align-items: center; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--line-soft); background: #fbfcfc; }
+  .tool { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 10px;
+    border: 1px solid transparent; background: none; cursor: pointer; color: var(--muted); font-weight: 500; }
+  .tool:hover { background: #f1f4f5; color: var(--ink); }
+  .tool.on { color: var(--ink); background: #eef2f3; border-color: var(--line); }
+  .tool.review.on { background: var(--amber-bg); border-color: var(--amber-line); color: #8a5208; }
+  .tool .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .spacer { flex: 1; }
+  .zoom { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-right: 6px; }
+  .zoom button { border: 0; background: #fff; padding: 7px 11px; cursor: pointer; color: var(--muted); font-weight: 600; }
+  .zoom button + button { border-left: 1px solid var(--line); }
+  .zoom button:hover { background: #f1f4f5; color: var(--ink); }
+
+  .canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: grab;
+    background-color: #eef1f3;
+    background-image: radial-gradient(circle, #cfd7dc 1px, transparent 1.2px); background-size: 18px 18px; }
+  .canvas.dragging { cursor: grabbing; }
+  .stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; box-shadow: 0 6px 24px rgba(17, 36, 44, .14);
+    background: #fff; will-change: transform; }
+  .stage img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .ov { cursor: pointer; }
+  .ov.pipe { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .ov.sel { filter: drop-shadow(0 0 3px rgba(255, 214, 102, .95)); }
+  .legend { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 14px; align-items: center;
+    background: rgba(255, 255, 255, .94); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px;
+    font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .legend i.rv { height: 0; border-top: 3px dashed var(--amber); background: none; }
+  .hint { position: absolute; right: 14px; bottom: 12px; font-size: 12px; color: var(--faint);
+    background: rgba(255, 255, 255, .85); border-radius: 8px; padding: 5px 9px; }
+  .empty-sheet { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+
+  /* ---------------------------------------------------------------- items card */
+  .items-head { padding: 20px 22px 6px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .items-head h2 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.025em; }
+  .items-sub { padding: 0 22px 14px; color: var(--muted); font-size: 14px; }
+  .pill-review { display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border-radius: 999px;
+    background: var(--amber-bg); border: 1px solid var(--amber-line); color: #8a5208; font-weight: 600; font-size: 13px;
+    cursor: pointer; white-space: nowrap; }
+  .pill-review.on { background: var(--amber); color: #fff; border-color: var(--amber); }
+  .pill-review b { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+  .pill-review.on b { background: #fff; }
+  .pill-ok { padding: 7px 13px; border-radius: 999px; background: var(--green-bg); border: 1px solid var(--green-line);
+    color: var(--green-ink); font-weight: 600; font-size: 13px; }
+  .tabs { display: flex; gap: 6px; padding: 0 18px 12px; flex-wrap: wrap; }
+  .tab { border: 1px solid transparent; background: none; padding: 7px 11px; border-radius: 10px; cursor: pointer;
+    color: var(--muted); font-weight: 500; font-size: 15px; }
+  .tab span { color: var(--faint); font-size: 13px; margin-left: 3px; }
+  .tab:hover { background: #f1f4f5; }
+  .tab.on { background: #eef2f3; border-color: var(--line); color: var(--ink); font-weight: 600; }
+  .kinds { display: flex; gap: 6px; padding: 0 22px 12px; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 12.5px;
+    color: var(--muted); cursor: pointer; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .cols { display: flex; justify-content: space-between; padding: 10px 22px; border-top: 1px solid var(--line-soft);
+    border-bottom: 1px solid var(--line-soft); font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--muted); }
+  .list { flex: 1; overflow-y: auto; min-height: 0; }
+  .group { padding: 14px 22px 6px; display: flex; align-items: baseline; gap: 9px; font-weight: 700; font-size: 15px;
+    position: sticky; top: 0; background: rgba(255, 255, 255, .97); z-index: 1; }
+  .group i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .group small { color: var(--faint); font-weight: 500; font-size: 12.5px; }
+  .row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 18px; gap: 14px; align-items: center;
+    padding: 12px 22px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+  .row:hover { background: #f7f9fa; }
+  .row.sel { background: #f1f7ee; box-shadow: inset 3px 0 0 var(--green); }
+  .ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; }
+  .txt { min-width: 0; }
+  .txt .id { font-weight: 700; font-size: 16px; letter-spacing: -.01em; display: flex; align-items: center; gap: 7px; }
+  .txt .spec { color: var(--muted); font-size: 14px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag { font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: 2px 7px; border-radius: 6px;
+    background: #eef1f3; color: var(--muted); }
+  .tag.aspro { background: #ece9fb; color: #4b3aa6; }
+  .qty { text-align: right; white-space: nowrap; color: var(--muted); }
+  .qty b { color: var(--ink); font-size: 16px; margin-right: 3px; }
+  .st { display: grid; place-items: center; }
+  .st .rv { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); }
+  .none { padding: 30px 22px; color: var(--muted); }
+
+  .detail { border-top: 1px solid var(--line); background: #fbfcfc; padding: 16px 22px 18px; max-height: 46%; overflow-y: auto; }
+  .detail[hidden] { display: none; }
+  .detail-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .detail h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+  .detail .spec { color: var(--muted); margin-top: 2px; }
+  .x { border: 0; background: none; cursor: pointer; color: var(--faint); font-size: 20px; line-height: 1; padding: 2px 4px; }
+  .notes { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--amber-bg);
+    border: 1px solid var(--amber-line); color: #6d4305; font-size: 13px; }
+  .notes div + div { margin-top: 5px; }
+  .ok-note { margin: 12px 0 0; padding: 9px 12px; border-radius: 10px; background: var(--green-bg);
+    border: 1px solid var(--green-line); color: var(--green-ink); font-size: 13px; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin-top: 12px; font-size: 13px; }
+  .facts dt { color: var(--faint); }
+  .facts dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+  .where { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .where button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 10px; cursor: pointer;
+    font-size: 12.5px; color: var(--ink); }
+  .where button:hover { border-color: var(--green-line); background: var(--green-bg); }
+</style>
+</head>
+<body>
+<div class="wb" id="wb">
+  <section class="card drawing">
+    <header class="card-head">
+      <div class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></div>
+      <div class="head-text"><div class="t">Drawing set</div><div class="s" id="fileline"></div></div>
+      <label class="sheet-pick">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>
+        <select id="sheet" aria-label="Sheet"></select>
+      </label>
+    </header>
+    <div class="toolbar">
+      <button class="tool on" data-toggle="pipes" title="Show pipes"><span class="dot" style="background:var(--sw)"></span>Pipes</button>
+      <button class="tool on" data-toggle="structures" title="Show structures">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/></svg>Structures</button>
+      <button class="tool review" data-toggle="reviewOnly" title="Only show items that need checking"><span class="dot" style="background:var(--amber)"></span>To review</button>
+      <span class="spacer"></span>
+      <span class="zoom"><button id="zout" title="Zoom out">−</button><button id="fit" title="Fit sheet">Fit</button><button id="zin" title="Zoom in">+</button></span>
+      <button class="tool on" data-toggle="marks" title="Show or hide all marks">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Marks</button>
+    </div>
+    <div class="canvas" id="canvas">
+      <div class="stage" id="stage"><img id="img" alt=""><svg id="ov" xmlns="http://www.w3.org/2000/svg"></svg></div>
+      <div class="legend" id="legend"></div>
+      <div class="hint">Scroll to zoom · drag to move · click a mark</div>
+    </div>
+  </section>
+
+  <section class="card items">
+    <div class="items-head"><h2>Takeoff items</h2><span id="reviewpill"></span></div>
+    <div class="items-sub" id="itemsub"></div>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="kinds" id="kinds"></div>
+    <div class="cols"><span>ITEM / SPECIFICATION</span><span>QTY</span></div>
+    <div class="list" id="list"></div>
+    <div class="detail" id="detail" hidden></div>
+  </section>
+</div>
+
+<script>
+const DATA = /*__PAYLOAD__*/null;
+const COLOURS = { Stormwater: "#2d6cb5", Sewer: "#c0562f", Water: "#12876a", Manholes: "#5b4bb5" };
+const AMBER = "#d98a1c";
+const colour = n => COLOURS[n] || "#5f6f77";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const state = { sheet: 0, net: "All", kind: "All", reviewOnly: false, pipes: true, structures: true, marks: true,
+                sel: null, s: 1, tx: 0, ty: 0 };
+const $ = id => document.getElementById(id);
+const items = DATA.items;
+const byId = Object.fromEntries(items.map(i => [i.id, i]));
+
+if (!DATA.showList) $("wb").classList.add("full");
+$("fileline").textContent = `${DATA.file} · ${DATA.pages} page${DATA.pages === 1 ? "" : "s"} · ${DATA.sheets.length} sheet${DATA.sheets.length === 1 ? "" : "s"} used`;
+
+// ---------------------------------------------------------------- sheet picker + legend
+$("sheet").innerHTML = DATA.sheets.map((s, i) => `<option value="${i}">${esc(s.label)}</option>`).join("");
+$("sheet").onchange = e => showSheet(+e.target.value);
+const nets = [...new Set(items.map(i => i.network))];
+$("legend").innerHTML = nets.map(n => `<span><i style="background:${colour(n)}"></i>${esc(n)}</span>`).join("")
+  + `<span><i class="rv"></i>To review</span>`;
+
+// ---------------------------------------------------------------- items list
+function visibleItems() {
+  return items.filter(i => (state.net === "All" || i.network === state.net)
+    && (state.kind === "All" || (state.kind === "Structures") === (i.type === "structure"))
+    && (!state.reviewOnly || i.review));
+}
+const ICONS = {
+  // manhole: round lid; pits and inlets: grated square; bends / ends: an elbow; pipes: a run between two ends
+  Manhole: c => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/></svg>`,
+  pit: c => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8.5 9v6M12 9v6M15.5 9v6"/></svg>`,
+  bend: c => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"><path d="M5 19v-5a6 6 0 0 1 6-6h8"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="8" r="1.6"/></svg>`,
+  other: c => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.2"/></svg>`,
+  pipe: c => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="17" r="2.4"/><circle cx="19" cy="7" r="2.4"/><path d="M7 15.6 17 8.4"/></svg>`,
+};
+function iconFor(i) {
+  if (i.type === "pipe") return ICONS.pipe;
+  if (i.kind === "Manhole") return ICONS.Manhole;
+  if (["Gully pit", "Field inlet", "Headwall"].includes(i.kind)) return ICONS.pit;
+  if (["Bend", "End", "Stub"].includes(i.kind)) return ICONS.bend;
+  return ICONS.other;
+}
+function tint(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function renderTabs() {
+  const count = n => items.filter(i => n === "All" || i.network === n).length;
+  $("tabs").innerHTML = ["All", ...nets].map(n =>
+    `<button class="tab ${state.net === n ? "on" : ""}" data-net="${esc(n)}">${esc(n)}<span>${count(n)}</span></button>`).join("");
+  $("tabs").querySelectorAll(".tab").forEach(b => b.onclick = () => { state.net = b.dataset.net; renderList(); renderTabs(); drawOverlay(); });
+  const hasPipes = items.some(i => i.type === "pipe");
+  $("kinds").innerHTML = hasPipes ? ["All", "Structures", "Pipes"].map(k =>
+    `<button class="chip ${state.kind === k ? "on" : ""}" data-kind="${k}">${k === "All" ? "Everything" : k}</button>`).join("") : "";
+  $("kinds").querySelectorAll(".chip").forEach(b => b.onclick = () => { state.kind = b.dataset.kind; renderTabs(); renderList(); });
+  const n = items.filter(i => i.review).length;
+  $("reviewpill").innerHTML = n
+    ? `<span class="pill-review ${state.reviewOnly ? "on" : ""}" id="rp" title="Show only these"><b></b>${n} to review</span>`
+    : `<span class="pill-ok">All read OK</span>`;
+  if (n) $("rp").onclick = () => setReviewOnly(!state.reviewOnly);
+  const s = items.filter(i => i.type === "structure").length, p = items.length - s;
+  $("itemsub").textContent = `${s} structure${s === 1 ? "" : "s"}${p ? ` · ${p} pipe${p === 1 ? "" : "s"}` : ""} across ${nets.length} ${nets.length === 1 ? "utility" : "utilities"}`;
+}
+function renderList() {
+  const shown = visibleItems();
+  if (!shown.length) { $("list").innerHTML = `<div class="none">Nothing matches these filters.</div>`; return; }
+  let html = "";
+  for (const n of nets) {
+    const group = shown.filter(i => i.network === n);
+    if (!group.length) continue;
+    const s = group.filter(i => i.type === "structure").length;
+    html += `<div class="group"><i style="background:${colour(n)}"></i>${esc(n)}<small>${s ? s + " structures" : ""}${s && group.length - s ? " · " : ""}${group.length - s ? (group.length - s) + " pipes" : ""}</small></div>`;
+    for (const i of group) {
+      const c = colour(i.network);
+      const tags = i.tags.map(t => `<span class="tag ${t === "Aspro" ? "aspro" : ""}">${esc(t)}</span>`).join("");
+      html += `<div class="row ${state.sel === i.id ? "sel" : ""}" data-id="${esc(i.id)}" title="${esc(i.notes.join("\n"))}">
+        <div class="ic" style="background:${tint(c, .1)}">${iconFor(i)(c)}</div>
+        <div class="txt"><div class="id">${esc(i.title)}${tags}</div><div class="spec">${esc(i.spec)}</div></div>
+        <div class="qty"><b>${esc(i.qty)}</b>${esc(i.unit)}</div>
+        <div class="st">${i.review ? `<span class="rv" title="Needs checking"></span>` :
+          `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7d8d94" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`}</div>
+      </div>`;
+    }
+  }
+  $("list").innerHTML = html;
+  $("list").querySelectorAll(".row").forEach(r => r.onclick = () => select(r.dataset.id, true));
+}
+function setReviewOnly(on) {
+  state.reviewOnly = on;
+  document.querySelector('[data-toggle="reviewOnly"]').classList.toggle("on", on);
+  renderTabs(); renderList(); drawOverlay();
+}
+
+// ---------------------------------------------------------------- detail card
+function renderDetail() {
+  const i = byId[state.sel];
+  if (!i) { $("detail").hidden = true; return; }
+  const facts = i.facts.filter(f => f[1]).map(f => `<dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd>`).join("");
+  const where = [...new Map(i.locs.map(l => [l.page, l])).values()].map(l => {
+    const k = DATA.sheets.findIndex(s => s.page === l.page);
+    return k < 0 ? "" : `<button data-sheet="${k}">${esc(DATA.sheets[k].label)}</button>`;
+  }).join("");
+  $("detail").innerHTML = `<div class="detail-top"><div><h3>${esc(i.title)}</h3><div class="spec">${esc(i.network)} · ${esc(i.spec)}</div></div>
+      <button class="x" id="close" title="Close">×</button></div>
+    ${i.notes.length ? `<div class="notes">${i.notes.map(n => `<div>• ${esc(n)}</div>`).join("")}</div>`
+                     : `<div class="ok-note">Read cleanly; nothing to check.</div>`}
+    <dl class="facts">${facts}</dl>
+    ${where ? `<div class="where">${where}</div>` : `<div class="where" style="color:var(--faint)">Not located on a sheet shown here.</div>`}`;
+  $("detail").hidden = false;
+  $("close").onclick = () => { state.sel = null; renderDetail(); renderList(); drawOverlay(); };
+  $("detail").querySelectorAll("[data-sheet]").forEach(b => b.onclick = () => { showSheet(+b.dataset.sheet, true); focusSel(); });
+}
+
+// ---------------------------------------------------------------- drawing
+const canvas = $("canvas"), stage = $("stage"), img = $("img"), ov = $("ov");
+function sheet() { return DATA.sheets[state.sheet]; }
+function apply() { stage.style.transform = `translate(${state.tx}px,${state.ty}px) scale(${state.s})`; }
+function fit() {
+  const sh = sheet(); if (!sh) return;
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  state.s = Math.min((cw - 40) / sh.w, (ch - 40) / sh.h);
+  state.tx = (cw - sh.w * state.s) / 2; state.ty = (ch - sh.h * state.s) / 2; apply();
+}
+function zoomAt(f, mx, my) {
+  const s2 = Math.max(0.05, Math.min(state.s * f, 12));
+  state.tx = mx - (mx - state.tx) * (s2 / state.s); state.ty = my - (my - state.ty) * (s2 / state.s); state.s = s2; apply();
+}
+function showSheet(k, keepView) {
+  if (!DATA.sheets.length) { canvas.innerHTML = `<div class="empty-sheet">No sheets to show.</div>`; return; }
+  state.sheet = k; $("sheet").value = k;
+  const sh = sheet();
+  stage.style.width = sh.w + "px"; stage.style.height = sh.h + "px";
+  img.src = sh.img; ov.setAttribute("viewBox", `0 0 ${sh.w} ${sh.h}`);
+  if (!keepView) fit();
+  drawOverlay();
+}
+function drawOverlay() {
+  const sh = sheet(); if (!sh) return;
+  if (!state.marks) { ov.innerHTML = ""; return; }
+  const w = 1 / Math.max(state.s, 0.2);          // keep line weights readable at any zoom
+  let pipes = "", marks = "", top = "";
+  for (const i of items) {
+    const isSel = state.sel === i.id;
+    if (!isSel) {
+      if (state.net !== "All" && i.network !== state.net) continue;
+      if (state.reviewOnly && !i.review) continue;
+      if (i.type === "pipe" && !state.pipes) continue;
+      if (i.type === "structure" && !state.structures) continue;
+    }
+    const c = colour(i.network);
+    for (const l of i.locs) {
+      if (l.page !== sh.page) continue;
+      const cls = `ov ${isSel ? "sel" : ""}`, data = `data-id="${esc(i.id)}"`;
+      let svg = "";
+      if (l.path && i.type === "pipe") {
+        const pts = l.path.map(p => p.join(",")).join(" ");
+        svg = `<polyline class="${cls} pipe" ${data} points="${pts}" stroke="${isSel ? "#ffb703" : i.review ? AMBER : c}"
+                 stroke-width="${(isSel ? 4.5 : 2.6) * Math.min(w * 1.4, 1.6)}" ${i.review && !isSel ? `stroke-dasharray="${5 * w},${3.5 * w}"` : ""} opacity="${isSel ? 1 : .88}"/>`;
+        if (isSel) top += svg; else pipes += svg;
+        continue;
+      }
+      if (l.pt) {
+        const r = (isSel ? 6 : 4.2) * Math.min(w * 1.4, 1.6);
+        svg = `<circle class="${cls}" ${data} cx="${l.pt[0]}" cy="${l.pt[1]}" r="${r}" fill="#fff"
+                 stroke="${isSel ? "#ffb703" : i.review ? AMBER : c}" stroke-width="${r * .45}"/>
+               <circle class="ov" ${data} cx="${l.pt[0]}" cy="${l.pt[1]}" r="${r * .38}" fill="${i.review ? AMBER : c}"/>`;
+      } else if (l.rect) {
+        const [x0, y0, x1, y1] = l.rect, pad = i.type === "pipe" ? 0 : 1.5;
+        if (i.type === "pipe" && !isSel) continue;      // pipes on long sections: only when picked
+        svg = `<rect class="${cls}" ${data} x="${x0 - pad}" y="${y0 - pad}" width="${x1 - x0 + 2 * pad}" height="${y1 - y0 + 2 * pad}"
+                 rx="2" fill="${isSel ? "rgba(255,183,3,.18)" : tint(i.review ? AMBER : c, .1)}"
+                 stroke="${isSel ? "#ffb703" : i.review ? AMBER : c}" stroke-width="${isSel ? 2.2 : 1.1}"/>`;
+      }
+      if (isSel) top += svg; else marks += svg;
+    }
+  }
+  ov.innerHTML = pipes + marks + top;
+  ov.querySelectorAll("[data-id]").forEach(e => e.onclick = ev => {
+    ev.stopPropagation();
+    if (!wasDrag) select(e.dataset.id, false);
+  });
+}
+function bboxOn(i, page) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, any = false;
+  for (const l of i.locs) {
+    if (l.page !== page) continue; any = true;
+    const pts = l.path || (l.pt ? [l.pt] : [[l.rect[0], l.rect[1]], [l.rect[2], l.rect[3]]]);
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  }
+  return any ? [x0, y0, x1, y1] : null;
+}
+function focusSel() {
+  const i = byId[state.sel]; if (!i) return;
+  const b = bboxOn(i, sheet().page); if (!b) return;
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  // Frame the item with some surroundings; never zoom past the sheet image's sharpness.
+  const pad = 220, bw = b[2] - b[0] + pad, bh = b[3] - b[1] + pad;
+  const sh = sheet(), fitS = Math.min((cw - 40) / sh.w, (ch - 40) / sh.h);
+  const sharp = (img.naturalWidth || sh.w * 2) / sh.w * 1.15;
+  state.s = Math.max(fitS, Math.min(cw / bw, ch / bh, sharp));
+  state.tx = cw / 2 - (b[0] + b[2]) / 2 * state.s; state.ty = ch / 2 - (b[1] + b[3]) / 2 * state.s;
+  apply(); drawOverlay();
+}
+function select(id, fromList) {
+  state.sel = state.sel === id && !fromList ? null : id;
+  const i = byId[state.sel];
+  if (i) {
+    // Prefer a layout plan sheet (that is where pipes are drawn), else the first sheet it is on.
+    const pages = i.locs.map(l => l.page);
+    const here = pages.includes(sheet().page);
+    if (!here) {
+      const plan = DATA.sheets.findIndex(s => pages.includes(s.page) && s.label.includes("layout plan"));
+      const any = DATA.sheets.findIndex(s => pages.includes(s.page));
+      const k = plan >= 0 ? plan : any;
+      if (k >= 0) showSheet(k, true);
+    }
+    focusSel();
+  }
+  renderList(); renderDetail(); drawOverlay();
+  if (!fromList && i) { const r = $("list").querySelector(`[data-id="${CSS.escape(i.id)}"]`); if (r) r.scrollIntoView({ block: "center" }); }
+}
+
+// ---------------------------------------------------------------- toolbar + pan/zoom
+document.querySelectorAll("[data-toggle]").forEach(b => b.onclick = () => {
+  const k = b.dataset.toggle;
+  if (k === "reviewOnly") { setReviewOnly(!state.reviewOnly); return; }
+  state[k] = !state[k]; b.classList.toggle("on", state[k]); drawOverlay();
+});
+$("zin").onclick = () => zoomAt(1.35, canvas.clientWidth / 2, canvas.clientHeight / 2);
+$("zout").onclick = () => zoomAt(1 / 1.35, canvas.clientWidth / 2, canvas.clientHeight / 2);
+$("fit").onclick = () => { fit(); drawOverlay(); };
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  clearTimeout(canvas._t); canvas._t = setTimeout(drawOverlay, 120);
+}, { passive: false });
+let drag = null, wasDrag = false;
+canvas.addEventListener("pointerdown", e => {
+  if (e.target.closest(".legend")) return;
+  drag = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty, moved: false };
+});
+window.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; canvas.classList.add("dragging"); }
+  state.tx = drag.tx + dx; state.ty = drag.ty + dy; apply();
+});
+window.addEventListener("pointerup", () => {
+  wasDrag = !!(drag && drag.moved); drag = null; canvas.classList.remove("dragging");
+  setTimeout(() => { wasDrag = false; }, 0);
+});
+window.addEventListener("resize", () => { fit(); drawOverlay(); });
+
+renderTabs(); renderList();
+showSheet(0);
+</script>
+</body>
+</html>

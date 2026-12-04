@@ -529,6 +529,7 @@ class PipeRow:
     notes: list[str]
     measure_note: str = ""
     existing: bool = False      # drawn greyed out: listed, but left out of the order totals
+    section_page: int | None = None   # long-section sheet the pipe was read from
 
     @property
     def difference_m(self) -> float | None:
@@ -587,5 +588,5 @@ def build_pipe_rows(pipes, measurements: list[PipeMeasurement], structures) -> l
         rows.append(PipeRow(p.network, p.upstream_col, p.downstream_col, p.size, p.grade,
                             p.printed_length, m.length_m if m else None,
                             m.page if m else None, m.path if m else [], notes, measure_note,
-                            existing=getattr(p, "greyed", False)))
+                            existing=getattr(p, "greyed", False), section_page=p.page or None))
     return rows

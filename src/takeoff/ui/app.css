@@ -1,0 +1,61 @@
+/* Look of the web app: dark top bar, project header, Drawing / Takeoff / Schedule steps. */
+:root {
+  --bar: #0f2a33; --ink: #11242c; --muted: #5f6f77; --faint: #8b989e; --line: #e2e7ea;
+  --green: #8fd88a; --green-bg: #e7f4e1; --green-line: #c3e2b7; --green-ink: #1f4a2c;
+  --amber: #d98a1c; --amber-bg: #fdf2de; --amber-line: #f2d6a2;
+}
+[data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
+[data-testid="stDecoration"] { display: none !important; }
+[data-testid="stMainBlockContainer"] { padding: 0 2rem 2.5rem !important; max-width: 100% !important; }
+.stElementContainer:has(style) { display: none; }        /* the hidden <style> block would leave a gap */
+
+/* ---------------------------------------------------------------- top bar */
+.st-key-topbar { background: var(--bar); margin: 0 -2rem 1.6rem; padding: 0.7rem 2rem;
+  width: calc(100% + 4rem) !important; max-width: none !important; }
+.brand { display: flex; align-items: center; gap: 18px; }
+.brand .logo { width: 52px; height: 52px; border-radius: 13px; background: #a8e29f; display: grid; place-items: center; }
+.brand .name { font-size: 28px; font-weight: 800; letter-spacing: -0.035em; color: #fff; line-height: 1; }
+.brand .name span { color: var(--green); }
+.brand .divider { width: 1px; height: 34px; background: rgba(255, 255, 255, .22); }
+.brand .space { color: #c9d6db; font-size: 19px; }
+.local { display: flex; justify-content: flex-end; align-items: center; gap: 8px; color: #d5e1e5; font-size: 16px; }
+.st-key-topbar [data-testid="stPopover"] button {
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .25); color: #fff;
+  border-radius: 12px; padding: 0.6rem 1.2rem; font-weight: 700; font-size: 17px; }
+.st-key-topbar [data-testid="stPopover"] button:hover { background: rgba(255, 255, 255, .12); border-color: var(--green); color: #fff; }
+.st-key-topbar [data-testid="stPopover"] button p { font-size: 17px; font-weight: 700; }
+
+/* ---------------------------------------------------------------- project header */
+.eyebrow { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; font-weight: 700;
+  letter-spacing: 0.14em; text-transform: uppercase; }
+.proj { font-size: 40px !important; font-weight: 800 !important; letter-spacing: -0.045em; line-height: 1.1 !important;
+  margin: 8px 0 6px !important; padding: 0 !important; color: var(--ink); }
+.meta { color: var(--muted); font-size: 18px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.meta i { font-style: normal; color: #a7b2b7; }
+.st-key-view { display: flex; justify-content: flex-end; }
+.st-key-view [data-testid="stButtonGroup"] { gap: 0 !important; }
+.st-key-view button { position: relative; overflow: visible !important; margin: 0 0 0 46px !important; border: 1px solid transparent !important; background: transparent !important;
+  border-radius: 12px !important; padding: 0.55rem 1.05rem !important; color: #3d4f57 !important; box-shadow: none !important; }
+.st-key-view button p { font-size: 19px !important; font-weight: 500; }
+.st-key-view button:first-child { margin-left: 0 !important; }
+.st-key-view button:not(:last-child)::after { content: ""; position: absolute; right: -36px; top: 50%; width: 26px;
+  height: 1.5px; background: #c9d1d5; }
+.st-key-view button[aria-checked="true"] {
+  background: var(--green-bg) !important; border-color: var(--green-line) !important; color: var(--green-ink) !important; }
+.st-key-view button[aria-checked="true"] p { font-weight: 700; }
+.st-key-view button[aria-checked="false"]:hover { color: var(--ink) !important; background: #e9eef0 !important; }
+
+.notice { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; font-size: 14px;
+  background: #eef4fb; border: 1px solid #d5e3f3; color: #24496e; margin: 4px 0 12px; }
+.notice.amber { background: var(--amber-bg); border-color: var(--amber-line); color: #6d4305; }
+
+/* ---------------------------------------------------------------- schedule view */
+.stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin: 6px 0 16px; }
+.stat { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; }
+.stat .k { color: var(--muted); font-size: 13px; font-weight: 600; }
+.stat .v { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; margin-top: 4px; color: var(--ink); }
+.stat.review .v { color: var(--amber); }
+.stTabs [data-baseweb="tab"] p { font-size: 16px; font-weight: 600; }
+.stDownloadButton button { background: var(--bar); color: #fff; border: 1px solid var(--bar); font-weight: 600; border-radius: 12px; }
+.stDownloadButton button:hover { background: #1b4351; border-color: #1b4351; color: #fff; }
+[data-testid="stIFrame"] { border: 0; }
