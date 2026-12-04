@@ -5,9 +5,9 @@ import pymupdf
 import pytest
 from openpyxl import load_workbook
 
-from takeoff.measure import detect_scale, legend_colour
+from takeoff.measuring.plan_lengths import detect_scale, legend_colour
 from takeoff.pipeline import run_takeoff
-from takeoff.sample import SAMPLE_TEAL, make_sample_drawing_set
+from takeoff.demo_drawings import SAMPLE_TEAL, make_sample_drawing_set
 
 
 @pytest.fixture(scope="module")
@@ -46,10 +46,10 @@ def test_pipe_sheets_and_markups(result):
     assert len(lengths) == 3
 
 
-REAL = Path(__file__).parent.parent / "samples" / "weinam.pdf"
+REAL = Path(__file__).parent.parent / "drawings" / "weinam.pdf"
 
 
-@pytest.mark.skipif(not REAL.exists(), reason="real drawing not in samples/ (never committed)")
+@pytest.mark.skipif(not REAL.exists(), reason="real drawing not in drawings/ (never committed)")
 def test_weinam_creek_measurements():
     r = run_takeoff(REAL.read_bytes())
     rows = {(p.a, p.b): p for p in r.pipe_rows if p.network == "Stormwater"}

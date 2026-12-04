@@ -8,10 +8,10 @@ import pandas as pd
 import pymupdf
 import streamlit as st
 
-from takeoff.export import (COLUMNS, PIPE_COLUMNS, STRUCTURE_COLUMNS, manhole_row, pipe_row,
-                            pipe_totals, structure_row)
+from takeoff.outputs.excel import (COLUMNS, PIPE_COLUMNS, STRUCTURE_COLUMNS, manhole_row, pipe_row,
+                                   pipe_totals, structure_row)
 from takeoff.pipeline import run_takeoff
-from takeoff.sample import make_sample_drawing_set, make_sample_plan
+from takeoff.demo_drawings import make_sample_drawing_set, make_sample_plan
 
 st.set_page_config(page_title="Takeoff", layout="wide")
 st.markdown(

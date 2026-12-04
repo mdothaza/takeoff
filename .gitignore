@@ -1,8 +1,11 @@
+# Python
 .venv/
 __pycache__/
 *.pyc
 .pytest_cache/
-# real drawings stay off GitHub
-samples/
+
+# Real drawings and outputs stay on your computer, never on GitHub
+drawings/*
+!drawings/README.md
 *.pdf
 *.xlsx

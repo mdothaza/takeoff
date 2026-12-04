@@ -5,9 +5,9 @@ import pymupdf
 import pytest
 from openpyxl import load_workbook
 
-from takeoff.longsection import apply_aspro_rules, read_long_sections
+from takeoff.readers.long_sections import apply_aspro_rules, read_long_sections
 from takeoff.pipeline import run_takeoff
-from takeoff.sample import SAMPLE_LONG_SECTION, make_sample_long_section
+from takeoff.demo_drawings import SAMPLE_LONG_SECTION, make_sample_long_section
 
 
 def structures():
@@ -60,10 +60,10 @@ def test_pipeline_outputs():
     assert ids == {s.markup_id for s in result.structures}
 
 
-REAL = Path(__file__).parent.parent / "samples" / "weinam.pdf"
+REAL = Path(__file__).parent.parent / "drawings" / "weinam.pdf"
 
 
-@pytest.mark.skipif(not REAL.exists(), reason="real drawing not in samples/ (never committed)")
+@pytest.mark.skipif(not REAL.exists(), reason="real drawing not in drawings/ (never committed)")
 def test_weinam_creek_known_values():
     found = {s.key: s for s in read_long_sections(pymupdf.open(REAL))}
     assert len(found) == 55
@@ -76,7 +76,7 @@ def test_weinam_creek_known_values():
 
 
 def test_id_rules():
-    from takeoff.longsection import NAME_RE, slash_variants
+    from takeoff.readers.long_sections import NAME_RE, slash_variants
     for good in ("G1/Q07", "EXG1/10", "OUT/S01", "FUT 9/1", "F7Q07", "MH12", "H2/4"):
         assert NAME_RE.match(good), good
     for bad in ("21.925", "0.000", "MANHOLE", "*"):
@@ -85,12 +85,12 @@ def test_id_rules():
     assert slash_variants("F7/Q07") == []
 
 
-LILYWOOD = Path(__file__).parent.parent / "samples" / "lilywood.pdf"
+LILYWOOD = Path(__file__).parent.parent / "drawings" / "lilywood.pdf"
 
 
-@pytest.mark.skipif(not LILYWOOD.exists(), reason="real drawing not in samples/ (never committed)")
+@pytest.mark.skipif(not LILYWOOD.exists(), reason="real drawing not in drawings/ (never committed)")
 def test_lilywood_landings_egis_format():
-    from takeoff.longsection import read_network
+    from takeoff.readers.long_sections import read_network
     structures, pipes = read_network(pymupdf.open(LILYWOOD))
     found = {s.name: s for s in structures}
     assert len(found) == 37

@@ -5,7 +5,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .model import Manhole
+from ..readers.plan_labels import Manhole
 
 # Change these to match the schedule you send suppliers.
 COLUMNS = [

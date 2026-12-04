@@ -3,13 +3,12 @@ from dataclasses import dataclass, field
 
 import pymupdf
 
-from .annotate import annotate_pdf, annotate_pipes, annotate_structures
-from .export import schedule_to_excel, structures_to_excel
-from .extract import TextItem, extract_text_items
-from .longsection import Structure, apply_aspro_rules, read_network
-from .measure import PipeRow, build_pipe_rows, measure_document
-from .model import Manhole
-from .parse import parse_manholes
+from .measuring.plan_lengths import PipeRow, build_pipe_rows, measure_document
+from .outputs.excel import schedule_to_excel, structures_to_excel
+from .outputs.pdf_markups import annotate_pdf, annotate_pipes, annotate_structures
+from .readers.long_sections import Structure, apply_aspro_rules, read_network
+from .readers.pdf_text import TextItem, extract_text_items
+from .readers.plan_labels import Manhole, parse_manholes
 
 
 @dataclass

@@ -30,7 +30,7 @@ from scipy import ndimage
 from scipy.optimize import linear_sum_assignment
 from skimage.morphology import skeletonize
 
-from .longsection import slash_variants
+from ..readers.long_sections import slash_variants
 
 PX_PER_PT = 4.0                 # raster resolution used for the pipe image
 PT_TO_MM = 25.4 / 72

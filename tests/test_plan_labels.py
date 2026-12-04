@@ -3,9 +3,9 @@ from io import BytesIO
 import pymupdf
 from openpyxl import load_workbook
 
-from takeoff.export import COLUMNS
+from takeoff.outputs.excel import COLUMNS
 from takeoff.pipeline import run_takeoff
-from takeoff.sample import SAMPLE_MANHOLES, make_sample_plan
+from takeoff.demo_drawings import SAMPLE_MANHOLES, make_sample_plan
 
 
 def test_sample_plan_is_read_correctly():

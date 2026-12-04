@@ -6,7 +6,7 @@ the ID to jump to it.
 """
 import pymupdf
 
-from .model import Manhole
+from ..readers.plan_labels import Manhole
 
 OK_COLOUR = (0.0, 0.55, 0.25)
 CHECK_COLOUR = (0.9, 0.45, 0.0)
