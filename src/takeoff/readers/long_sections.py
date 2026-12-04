@@ -7,8 +7,13 @@ rotated 90 degrees. This module finds the label column, works out which
 row each value sits in from its height on the page, and which structure
 it belongs to from its distance to the structure name.
 
-Tested against stormwater and sewer long sections by Calibre (Weinam Creek
-Stage 3A). Other consultants' label wording goes in ROW_FIELDS.
+Tested against Calibre (Weinam Creek) and Egis (Lilywood Landings,
+Riverbank) long sections. Other consultants' label wording goes in
+ROW_FIELDS.
+
+As-constructed sets mark changes in red over the design values; red text
+is ignored so the schedule reads the design. Text drawn greyed out
+(existing works, or works not in this stage) is flagged.
 """
 from __future__ import annotations
 
@@ -41,6 +46,9 @@ ROW_FIELDS = {
     "GRADE": "pipe_grade",
     "PIPE SIZE (mm)": "pipe_size",
     "DIAMETER": "pipe_size",
+    # Rows that look like the ones above but are not the manhole's own values.
+    "HOUSE CONNECTION INVERT LEVEL": None,
+    "JUNCTION INVERT LEVEL": None,
 }
 NETWORK_HINTS = {
     "INVERT LEVEL OF SEWER": "Sewer",
@@ -57,6 +65,21 @@ COORD_RE = re.compile(r"^([EN])[\s.]*(\d+(?:\.\d+)?)$")
 # Anything in the name row that looks like an ID: letters, digits, "/" or "-",
 # at least one digit, and not a plain number (a level or chainage).
 NAME_RE = re.compile(r"^(?:FUT\s+)?(?=[A-Z0-9/\-]*\d)[A-Z0-9][A-Z0-9/\-]{0,11}$")
+LABEL_SIZE_RATIO = 1.6  # label column may mix font sizes (Egis: small "STRUCTURE NAME")
+GREY_STEP = 0.25        # this much lighter than the usual text colour counts as greyed out
+# Sewer structure-type codes are explained in the sheet legend, e.g. "G  900Ø CONCRETE ...".
+TYPE_LEGEND_RE = re.compile(r"(\d{3,4}\s?Ø.*?)(?=\s+(?:LOCATED|WITH|REF)\b|,|$)")
+
+
+def is_markup_colour(colour: int) -> bool:
+    """Red text: how as-constructed changes are drawn over the design."""
+    r, g, b = (colour >> 16) & 255, (colour >> 8) & 255, colour & 255
+    return r >= 180 and g <= 90 and b <= 90
+
+
+def lightness(colour: int) -> float:
+    r, g, b = (colour >> 16) & 255, (colour >> 8) & 255, colour & 255
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255
 
 
 @dataclass
@@ -68,6 +91,7 @@ class Line:
     y1: float
     rotated: bool
     size: float
+    colour: int = 0
 
     @property
     def cx(self) -> float:
@@ -102,6 +126,8 @@ class Pipe:
     grade: str = ""
     printed_length: float | None = None
     page: int = 0
+    greyed: bool = False
+    notes: list[str] = field(default_factory=list)
 
     @property
     def key(self) -> tuple[str, frozenset]:
@@ -122,6 +148,7 @@ class Structure:
     occurrences: list[Occurrence] = field(default_factory=list)
     connected_to: set[str] = field(default_factory=set)
     notes: list[str] = field(default_factory=list)
+    greyed: bool = False
 
     @property
     def lowest_invert(self) -> float | None:
@@ -135,11 +162,13 @@ class Structure:
 
     @property
     def kind(self) -> str:
+        if re.match(r"^HB\d", self.name.upper()):     # sewer horizontal bend
+            return "Bend"
         d = self.description.upper()
         for word, kind in (("GULLY", "Gully pit"), ("FIELD INLET", "Field inlet"),
                            ("HEADWALL", "Headwall"), ("STUB", "Stub"), ("END", "End"),
                            ("RADIUS", "Bend"), ("BEND", "Bend")):
-            if word in d:
+            if re.search(rf"\b{word}\b", d):      # whole words: "EXTENDED" is not an end
                 return kind
         if "MANHOLE" in d or "Ø" in d or "MH" in d or self.network == "Sewer":
             return "Manhole"
@@ -151,7 +180,7 @@ class Structure:
 
     @property
     def existing(self) -> bool:
-        return self.name.upper().startswith("EX")
+        return self.name.upper().startswith("EX") or self.greyed
 
     @property
     def future(self) -> bool:
@@ -187,8 +216,9 @@ def _lines(page: pymupdf.Page) -> list[Line]:
             if key in seen:
                 continue
             seen.add(key)
+            span = next((s for s in line["spans"] if s["text"].strip()), line["spans"][0])
             out.append(Line(text, *line["bbox"], rotated=abs(dy) > 0.9,
-                            size=line["spans"][0]["size"]))
+                            size=span["size"], colour=span["color"]))
     return out
 
 
@@ -209,7 +239,8 @@ def _find_rows(lines: list[Line]) -> list[Row] | None:
         return None
 
     column = sorted((l for l in horizontal
-                     if abs(l.x0 - anchor.x0) <= 3 and abs(l.size - anchor.size) <= 1),
+                     if abs(l.x0 - anchor.x0) <= 3
+                     and max(l.size, anchor.size) / min(l.size, anchor.size) <= LABEL_SIZE_RATIO),
                     key=lambda l: l.y0)
     rows: list[Row] = []
     i = 0
@@ -233,7 +264,15 @@ def _find_rows(lines: list[Line]) -> list[Row] | None:
 
 def _row_for(line: Line, rows: list[Row]) -> Row | None:
     best = min(rows, key=lambda r: abs(r.y0 - line.y0))
-    return best if abs(best.y0 - line.y0) <= ROW_SNAP else None
+    if abs(best.y0 - line.y0) <= ROW_SNAP:
+        return best
+    if line.rotated:
+        # Tall rotated text (a two-line description) can start well above its
+        # row label; fall back to the row label it spans.
+        spanned = [r for r in rows if line.y0 <= r.y0 <= line.y1]
+        if spanned:
+            return min(spanned, key=lambda r: abs(r.y0 - (line.y0 + line.y1) / 2))
+    return None
 
 
 def _number(text: str) -> float | None:
@@ -246,9 +285,59 @@ def read_page(page: pymupdf.Page) -> list[tuple[Structure, Occurrence]] | None:
     return found[0] if found else None
 
 
+def _type_legend(lines: list[Line]) -> dict[str, str]:
+    """Sewer sheets explain structure-type codes in a legend table:
+    'G' beside '900Ø CONCRETE LOCATED IN ROADS...'. Return code -> '900Ø CONCRETE'.
+    The size is on the first line of each legend cell, the one nearest the code."""
+    out = {}
+    horizontal = [l for l in lines if not l.rotated]
+    sized = [l for l in horizontal if re.match(r"^\d{3,4}\s?Ø", l.text)]
+    for code in horizontal:
+        if not re.fullmatch(r"[A-Z]{1,2}", code.text):
+            continue
+        cy = (code.y0 + code.y1) / 2
+        near = [l for l in sized if code.x1 < l.x0 < code.x1 + 200
+                and abs((l.y0 + l.y1) / 2 - cy) <= 15]
+        if near:
+            first = min(near, key=lambda l: abs((l.y0 + l.y1) / 2 - cy))
+            m = TYPE_LEGEND_RE.match(first.text)
+            if m:
+                out.setdefault(code.text, m.group(1).strip())
+    return out
+
+
+def _column_chainage(col: dict[str, list[Line]]) -> float | None:
+    vals = [v for v in (_number(l.text) for l in col.get("chainage", [])) if v is not None]
+    return vals[0] if vals else None
+
+
+def _join_stacked(lines: list[Line]) -> list[Line]:
+    """Join a label split over two lines ('DN160 PE100' over 'CLASS SDR21')."""
+    out: list[Line] = []
+    for l in lines:
+        top = next((t for t in out if abs(t.cx - l.cx) <= 4 and -2 <= l.y0 - t.y1 <= 3), None)
+        if top:
+            out[out.index(top)] = Line(f"{top.text} {l.text}", min(top.x0, l.x0), top.y0,
+                                       max(top.x1, l.x1), l.y1, False, top.size, top.colour)
+        else:
+            out.append(l)
+    return sorted(out, key=lambda l: l.cx)
+
+
+def _usual_colour(lines: list[Line]) -> int | None:
+    counts: dict[int, int] = {}
+    for l in lines:
+        counts[l.colour] = counts.get(l.colour, 0) + 1
+    return max(counts, key=counts.get) if counts else None
+
+
+def _greyed(l: Line, usual: int | None) -> bool:
+    return usual is not None and lightness(l.colour) - lightness(usual) >= GREY_STEP
+
+
 def read_page_with_pipes(page: pymupdf.Page):
     """Structures and pipes on one long-section page, or None."""
-    lines = _lines(page)
+    lines = [l for l in _lines(page) if not is_markup_colour(l.colour)]
     rows = _find_rows(lines)
     if rows is None:
         return None
@@ -269,6 +358,7 @@ def read_page_with_pipes(page: pymupdf.Page):
     if not names:
         return None
     centres = [n.cx for n in names]
+    name_colour = _usual_colour(names)
 
     def column_of(l: Line, snap: float = COLUMN_SNAP) -> int | None:
         i = min(range(len(centres)), key=lambda k: abs(centres[k] - l.cx))
@@ -296,24 +386,55 @@ def read_page_with_pipes(page: pymupdf.Page):
                        if not l.rotated and centres[i] < l.cx < centres[i + 1]),
                       key=lambda l: l.cx)
 
+    # Runs of joined columns (one drainage line each); a size label is often
+    # printed once per run rather than once per pipe.
+    run_of = list(range(len(centres)))
+    for i, j in enumerate(joined):
+        if j:
+            run_of[i + 1] = run_of[i]
+    size_lines = _join_stacked(sorted((l for l in by_field.get("pipe_size", []) if not l.rotated),
+                                      key=lambda l: (l.y0, l.cx)))
+    length_colour = _usual_colour([l for i in range(len(joined)) if joined[i]
+                                   for l in between("chainage", i)])
+
     pipes = []
     for i, j in enumerate(joined):
         if not j:
             continue
-        sizes = [l.text for l in sorted(by_field.get("pipe_size", []), key=lambda l: l.cx)
-                 if not l.rotated and l.x0 < centres[i + 1] and l.x1 > centres[i]]
-        grades = [l.text for l in between("pipe_grade", i)]
-        lengths = [v for v in (_number(l.text) for l in between("chainage", i)) if v is not None]
-        pipes.append(Pipe(network, names[i].text, names[i + 1].text,
-                          size=sizes[0] if sizes else "", grade=grades[0] if grades else "",
-                          printed_length=lengths[0] if lengths else None,
-                          page=page.number + 1))
+        sizes = [l.text for l in size_lines if l.x0 < centres[i + 1] and l.x1 > centres[i]]
+        if not sizes:
+            first = centres[run_of[i]]
+            last = max(centres[k] for k in range(len(centres)) if run_of[k] == run_of[i])
+            mid = (centres[i] + centres[i + 1]) / 2
+            in_run = [l for l in size_lines if first - COLUMN_SNAP < l.cx < last + COLUMN_SNAP]
+            if in_run:
+                sizes = [min(in_run, key=lambda l: abs(l.cx - mid)).text]
+        grades = list(dict.fromkeys(l.text for l in between("pipe_grade", i)))
+        length_lines = [l for l in between("chainage", i) if _number(l.text) is not None]
+        lengths = [_number(l.text) for l in length_lines]
+        pipe = Pipe(network, names[i].text, names[i + 1].text,
+                    size=sizes[0] if sizes else "", grade=" / ".join(grades),
+                    printed_length=round(sum(lengths), 3) if lengths else None,
+                    page=page.number + 1,
+                    greyed=bool(length_lines) and all(_greyed(l, length_colour)
+                                                      for l in length_lines))
+        if len(lengths) > 1:
+            ends = [_column_chainage(columns[k]) for k in (i, i + 1)]
+            if None in ends or abs(abs(ends[1] - ends[0]) - sum(lengths)) > 0.01:
+                pipe.notes.append(f"length adds {len(lengths)} printed pieces "
+                                  f"({' + '.join(f'{v:g}' for v in lengths)}) and could not "
+                                  "be checked against the chainages")
+        pipes.append(pipe)
 
+    type_codes = _type_legend(lines) if network == "Sewer" else {}
     out = []
     for i, (name_line, col) in enumerate(zip(names, columns)):
         s = Structure(name=name_line.text, network=network)
         desc = sorted(col.get("description", []), key=lambda l: (l.cx, l.y0))
         s.description = " ".join(l.text for l in desc)
+        codes = [t for t in s.description.split() if t in type_codes]
+        if codes:
+            s.description += " (" + "; ".join(type_codes[c] for c in codes) + ")"
         s.lid = " ".join(l.text for l in sorted(col.get("lid", []), key=lambda l: l.cx))
         surf = [_number(l.text) for l in col.get("surface", [])]
         surf = [v for v in surf if v is not None]
@@ -330,6 +451,11 @@ def read_page_with_pipes(page: pymupdf.Page):
             m = COORD_RE.match(l.text)
             if m:
                 setattr(s, "easting" if m.group(1) == "E" else "northing", float(m.group(2)))
+        if _greyed(name_line, name_colour):
+            s.greyed = True
+        if s.greyed and not s.name.upper().startswith("EX"):   # EX names already say so
+            s.notes.append(f"drawn greyed out on sheet {page.number + 1}: usually existing "
+                           "or not part of this stage")
         chain = [v for v in (_number(l.text) for l in col.get("chainage", [])) if v is not None]
         occ = Occurrence(page=page.number + 1,
                          rect=(name_line.x0, name_line.y0, name_line.x1, name_line.y1),
@@ -340,6 +466,11 @@ def read_page_with_pipes(page: pymupdf.Page):
             s.connected_to.add(names[i + 1].text)
         out.append((s, occ))
     return out, pipes
+
+
+def markup_count(page: pymupdf.Page) -> int:
+    """How many red (as-constructed) numbers are drawn on this page."""
+    return sum(1 for l in _lines(page) if is_markup_colour(l.colour) and _number(l.text.rstrip("%m")) is not None)
 
 
 def _merge(into: Structure, other: Structure) -> None:
@@ -353,6 +484,11 @@ def _merge(into: Structure, other: Structure) -> None:
         if all(abs(v - w) > 0.0005 for w in into.inverts):
             into.inverts.append(v)
     into.drawn_depths += other.drawn_depths
+    a, b = (set(re.findall(r"[A-Z0-9Ø.]+", d.upper())) for d in (into.description, other.description))
+    if a and b and not (a <= b or b <= a):
+        sheets = lambda st: ", ".join(str(p) for p in sorted({o.page for o in st.occurrences}))
+        into.notes.append(f"type differs between sheets: '{into.description}' (sheet "
+                          f"{sheets(into)}) vs '{other.description}' (sheet {sheets(other)})")
     if len(other.description) > len(into.description):
         into.description = other.description
     into.lid = into.lid or other.lid
@@ -361,6 +497,7 @@ def _merge(into: Structure, other: Structure) -> None:
     into.northing = into.northing if into.northing is not None else other.northing
     into.occurrences += other.occurrences
     into.connected_to |= other.connected_to
+    into.greyed = into.greyed and other.greyed
     for n in other.notes:
         if n not in into.notes:
             into.notes.append(n)
@@ -394,6 +531,8 @@ def read_network(doc: pymupdf.Document) -> tuple[list[Structure], list[Pipe]]:
 
     structures = [merged[k] for k in order]
     for s in structures:
+        if not s.greyed:    # greyed only where shown for reference on another line
+            s.notes = [n for n in s.notes if not n.startswith("drawn greyed out")]
         if s.surface_level is None:
             s.notes.append("surface level not found")
         if not s.inverts:

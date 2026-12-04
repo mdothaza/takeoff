@@ -22,6 +22,9 @@ Read `README.md` for the folder map, `docs/RESULTS.md` for what works,
 - Takeoff length = printed length when given; measured-only is flagged.
 - Stormwater and sewer reuse IDs like "4/1": key structures by
   (network, name).
+- Red text on long sections is as-constructed markup: ignored, so the
+  schedule reads the design. Text drawn greyed out is existing or not in
+  this stage: flagged, kept off the new-manhole list and order totals.
 - Real drawings live in `drawings/` and are never committed. Tests that
   need them skip when they are missing.
 - Every fix found on a new drawing gets a test.

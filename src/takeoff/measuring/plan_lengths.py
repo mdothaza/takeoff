@@ -92,17 +92,29 @@ def detect_scale(page: pymupdf.Page) -> tuple[int | None, str]:
     """Scale denominator for this sheet as printed.
 
     Title blocks often give two scales, e.g. 1:250 (A1) and 1:500 (A3); pick
-    the one that matches the sheet's actual paper size.
+    the one that matches the sheet's actual paper size. Detail views on the
+    sheet have their own (larger) scales, so the title block is tried first.
     """
-    ratios = sorted({int(n) for n in re.findall(r"\b1\s?:\s?(\d{2,5})\b", page.get_text())})
-    if not ratios:
+    W, H = page.rect.width, page.rect.height
+    everywhere, title_block = set(), set()
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            text = "".join(sp["text"] for sp in line["spans"])
+            found = {int(n) for n in re.findall(r"\b1\s?:\s?(\d{2,5})\b", text)}
+            everywhere |= found
+            x0, y0 = line["bbox"][:2]
+            if y0 > 0.9 * H or x0 > 0.88 * W:
+                title_block |= found
+    if not everywhere:
         return None, "no scale found on sheet"
-    w_mm = max(page.rect.width, page.rect.height) * PT_TO_MM
+    w_mm = max(W, H) * PT_TO_MM
     paper = "A3" if abs(w_mm - 420) < 15 else "A1" if abs(w_mm - 841) < 20 else None
-    pairs = [(n, 2 * n) for n in ratios if 2 * n in ratios]
-    if pairs and paper:
-        a1, a3 = pairs[0]
-        return (a3 if paper == "A3" else a1), f"1:{a1} at A1 / 1:{a3} at A3; sheet is {paper}"
+    for ratios, where in ((sorted(title_block), "title block"), (sorted(everywhere), "sheet")):
+        pairs = [(n, 2 * n) for n in ratios if 2 * n in ratios]
+        if pairs and paper:
+            a1, a3 = pairs[0]
+            return (a3 if paper == "A3" else a1), f"1:{a1} at A1 / 1:{a3} at A3 ({where}); sheet is {paper}"
+    ratios = sorted(title_block) or sorted(everywhere)
     if len(ratios) == 1:
         return ratios[0], f"single scale 1:{ratios[0]}"
     return ratios[0], f"several scales {ratios}; assumed 1:{ratios[0]}"
@@ -215,19 +227,35 @@ def key_points(mask: np.ndarray, g: nx.Graph) -> list[tuple[str, tuple[float, fl
 
 def _labels(page: pymupdf.Page, names: set[str]) -> dict[str, tuple[float, float]]:
     """Where each structure's label sits on this sheet. An ID printed without
-    its slash on the long section (F7Q07) is matched to F7/Q07 on the plan."""
+    its slash on the long section (F7Q07) is matched to F7/Q07 on the plan,
+    and a label drawn stacked like a fraction (G4 over CD) is read as G4/CD."""
     wanted = {n: n for n in names}
     for n in names:
         for v in slash_variants(n):
             wanted.setdefault(v, n)
-    found = {}
+    lines = []
     for block in page.get_text("dict")["blocks"]:
         for line in block.get("lines", []):
             text = "".join(sp["text"] for sp in line["spans"]).strip()
-            name = wanted.get(text)
+            if text:
+                lines.append((text, line["bbox"], abs(line["dir"][1]) < 0.1))
+    found = {}
+    for text, r, _ in lines:
+        name = wanted.get(text)
+        if name and name not in found:
+            found[name] = ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
+    # Stacked labels: a short upright line directly above another one.
+    short = [(t, r) for t, r, upright in lines
+             if upright and len(t) <= 6 and re.fullmatch(r"[A-Z0-9]+", t)]
+    for top, a in short:
+        for bottom, b in short:
+            h = a[3] - a[1]
+            if (b is a or abs((a[0] + a[2]) / 2 - (b[0] + b[2]) / 2) > max(4, h * 0.6)
+                    or not -1 <= b[1] - a[3] <= h * 0.5):
+                continue
+            name = wanted.get(f"{top}/{bottom}")
             if name and name not in found:
-                r = line["bbox"]
-                found[name] = ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
+                found[name] = ((min(a[0], b[0]) + max(a[2], b[2])) / 2, (a[1] + b[3]) / 2)
     return found
 
 
@@ -295,7 +323,7 @@ def register_by_coordinates(points: dict[str, PlanPoint], coords: dict[str, tupl
     """
     usable = [(n, p) for n, p in points.items() if n in coords]
     if len(usable) < 3:
-        return None, ""
+        return None, "", scale
     best = None
     for i in range(len(usable)):
         for j in range(i + 1, len(usable)):
@@ -313,16 +341,21 @@ def register_by_coordinates(points: dict[str, PlanPoint], coords: dict[str, tupl
             if best is None or score > best[0]:
                 best = (score, R, t, k)
     if best is None:
-        return None, ""
+        return None, "", scale
     score, R, t, k = best
     if score < max(3, 0.4 * len(usable)):
-        return None, f"coordinate fit too weak ({score} of {len(usable)} labels agree)"
+        return None, f"coordinate fit too weak ({score} of {len(usable)} labels agree)", scale
     note = f"lined up with setout coordinates ({score} of {len(usable)} labels agree)"
-    if scale:
-        expected = 1000 / scale * 72 / 25.4          # points per metre at the printed scale
-        if abs(k / expected - 1) > 0.02:
-            note += f"; coordinates imply 1:{round(1000 * 72 / 25.4 / k)}, not 1:{scale}"
-    return (lambda e, n: tuple(R @ np.array([e, -n]) + t)), note
+    implied = 1000 * 72 / 25.4 / k                   # scale the coordinates say the plan is at
+    if scale and abs(implied / scale - 1) > 0.02:
+        printed = {int(n) for n in re.findall(r"\b1\s?:\s?(\d{2,5})\b", page.get_text())}
+        match = next((n for n in printed if abs(implied / n - 1) <= 0.02), None)
+        if match:
+            note += f"; coordinates show the plan is at 1:{match} (also printed), so that is used"
+            scale = match
+        else:
+            note += f"; coordinates imply 1:{round(implied)}, not 1:{scale}"
+    return (lambda e, n: tuple(R @ np.array([e, -n]) + t)), note, scale
 
 
 def read_plan(page: pymupdf.Page, network: str, kinds: dict[str, str],
@@ -340,7 +373,7 @@ def read_plan(page: pymupdf.Page, network: str, kinds: dict[str, str],
     scale, note = detect_scale(page)
     points = match_labels(labels, kinds, key_points(mask, g), page.number + 1)
     if coords:
-        to_page, fit_note = register_by_coordinates(points, coords, page, scale)
+        to_page, fit_note, scale = register_by_coordinates(points, coords, page, scale)
         if fit_note:
             note += "; " + fit_note
         if to_page:
@@ -380,6 +413,33 @@ def _centre_line(a, b, traced: np.ndarray, scale: int):
     return [tuple(map(float, q)) for q in simple]
 
 
+STRUCTURE_REACH = 4.0   # pt: a pipe drawn ending this close to a structure connects to it
+
+
+def _path_between(g: nx.Graph, pa: PlanPoint, pb: PlanPoint, cache: dict):
+    """Shortest traced path from structure a to structure b.
+
+    Pipes are often drawn stopping at the edge of the manhole symbol, so the
+    trace breaks there. Any traced point within STRUCTURE_REACH of a
+    structure counts as connected to it.
+    """
+    _nearest_node(g, pa.x, pa.y, cache)              # fills the node array
+    arr, nodes = cache["arr"], cache["nodes"]
+    ends = []
+    for q in (pa, pb):
+        d = np.hypot(arr[:, 0] - q.y * PX_PER_PT, arr[:, 1] - q.x * PX_PER_PT) / PX_PER_PT
+        ends.append([(nodes[i], float(d[i])) for i in np.flatnonzero(d <= STRUCTURE_REACH)])
+    src, dst = ("_start",), ("_end",)
+    g.add_edges_from((src, n, {"w": d * PX_PER_PT}) for n, d in ends[0])
+    g.add_edges_from((n, dst, {"w": d * PX_PER_PT}) for n, d in ends[1])
+    try:
+        return nx.shortest_path(g, src, dst, weight="w")[1:-1]
+    except nx.NetworkXNoPath:
+        return None
+    finally:
+        g.remove_nodes_from([src, dst])
+
+
 def measure_pipes(plans: list[PlanNetwork], pipes) -> list[PipeMeasurement]:
     """Measure each long-section pipe on the first plan sheet that shows both ends."""
     out = []
@@ -406,9 +466,8 @@ def measure_pipes(plans: list[PlanNetwork], pipes) -> list[PipeMeasurement]:
             if max(da, db) > 4:
                 failures.append(f"no drawn pipe at {a if da > db else b} on sheet {plan.page}")
                 continue
-            try:
-                path = nx.shortest_path(plan.graph, na, nb, weight="w")
-            except nx.NetworkXNoPath:
+            path = _path_between(plan.graph, pa, pb, cache)
+            if path is None:
                 failures.append(f"no drawn pipe joins them on sheet {plan.page}")
                 continue
             xy = np.array([[x, y] for y, x in path], np.float32) / PX_PER_PT
@@ -469,6 +528,7 @@ class PipeRow:
     path: list
     notes: list[str]
     measure_note: str = ""
+    existing: bool = False      # drawn greyed out: listed, but left out of the order totals
 
     @property
     def difference_m(self) -> float | None:
@@ -507,7 +567,9 @@ def build_pipe_rows(pipes, measurements: list[PipeMeasurement], structures) -> l
     rows = []
     for p in pipes:
         m = measured.get(p.key)
-        notes = []
+        notes = list(getattr(p, "notes", []))
+        if getattr(p, "greyed", False):
+            notes.append("drawn greyed out: usually existing or not part of this stage")
         if m and m.length_m is not None and p.printed_length is not None:
             diff = m.length_m - p.printed_length
             if abs(diff) > tolerance_m(p.printed_length):
@@ -524,5 +586,6 @@ def build_pipe_rows(pipes, measurements: list[PipeMeasurement], structures) -> l
             notes.append("custom structure at one end; measurement less reliable")
         rows.append(PipeRow(p.network, p.upstream_col, p.downstream_col, p.size, p.grade,
                             p.printed_length, m.length_m if m else None,
-                            m.page if m else None, m.path if m else [], notes, measure_note))
+                            m.page if m else None, m.path if m else [], notes, measure_note,
+                            existing=getattr(p, "greyed", False)))
     return rows

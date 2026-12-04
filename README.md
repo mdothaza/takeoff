@@ -5,7 +5,7 @@ structure schedule (manholes, pits, levels, depths, Aspros) and pipe
 schedule (sizes, grades, lengths) as Excel, plus a marked-up PDF that shows
 where every number came from.
 
-Prototype. Proven on two consultants' formats (Calibre, Egis). Every row
+Prototype. Tested on three real drawing sets from two consultants (Calibre, Egis), including an as-constructed set. Every row
 marked **CHECK** needs a person to look at the drawing before it goes to a
 supplier.
 

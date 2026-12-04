@@ -179,16 +179,23 @@ def pipe_row(r) -> list:
 
 
 def pipe_totals(rows) -> list[list]:
-    """Takeoff length per network and size."""
+    """Takeoff length per network and size. Pipes drawn greyed out (existing,
+    or not in this stage) are left out of the sizes and shown on their own line."""
     totals: dict = {}
+    existing: dict = {}
     for r in rows:
         if r.takeoff_m is None:
             continue
-        key = (r.network, r.size or "(size not read)")
-        t = totals.setdefault(key, [0.0, 0])
+        if getattr(r, "existing", False):
+            t = existing.setdefault(r.network, [0.0, 0])
+        else:
+            t = totals.setdefault((r.network, r.size or "(size not read)"), [0.0, 0])
         t[0] += r.takeoff_m
         t[1] += 1
-    return [[n, size, round(m, 3), count] for (n, size), (m, count) in sorted(totals.items())]
+    out = [[n, size, round(m, 3), count] for (n, size), (m, count) in sorted(totals.items())]
+    out += [[n, "Existing / not this stage (not in totals above)", round(m, 3), count]
+            for n, (m, count) in sorted(existing.items())]
+    return out
 
 
 def structures_to_excel(structures: list, aspro: dict, pipe_rows: list | None = None) -> bytes:

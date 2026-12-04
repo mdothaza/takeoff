@@ -6,7 +6,7 @@ import pymupdf
 from .measuring.plan_lengths import PipeRow, build_pipe_rows, measure_document
 from .outputs.excel import schedule_to_excel, structures_to_excel
 from .outputs.pdf_markups import annotate_pdf, annotate_pipes, annotate_structures
-from .readers.long_sections import Structure, apply_aspro_rules, read_network
+from .readers.long_sections import Structure, apply_aspro_rules, markup_count, read_network
 from .readers.pdf_text import TextItem, extract_text_items
 from .readers.plan_labels import Manhole, parse_manholes
 
@@ -25,6 +25,7 @@ class TakeoffResult:
     pipe_rows: list[PipeRow] = field(default_factory=list)
     plan_pages: list[int] = field(default_factory=list)
     plan_scales: dict = field(default_factory=dict)
+    markup_pages: list[int] = field(default_factory=list)   # red as-constructed values ignored
 
 
 def run_takeoff(pdf_bytes: bytes, aspro_depth: float = 1.5) -> TakeoffResult:
@@ -33,6 +34,8 @@ def run_takeoff(pdf_bytes: bytes, aspro_depth: float = 1.5) -> TakeoffResult:
     manholes = parse_manholes(items, aspro_depth=aspro_depth)
     structures, pipes = read_network(doc)
     aspro = apply_aspro_rules(structures, aspro_depth)
+    long_section_pages = sorted({o.page for s in structures for o in s.occurrences})
+    markup_pages = [p for p in long_section_pages if markup_count(doc[p - 1]) >= 5]
     plans, measurements = measure_document(doc, structures, pipes) if structures else ([], [])
     pipe_rows = build_pipe_rows(pipes, measurements, structures)
     annotate_structures(doc, structures, aspro)
@@ -46,10 +49,11 @@ def run_takeoff(pdf_bytes: bytes, aspro_depth: float = 1.5) -> TakeoffResult:
         structures=structures,
         aspro=aspro,
         structure_excel=structures_to_excel(structures, aspro, pipe_rows) if structures else b"",
-        long_section_pages=sorted({o.page for s in structures for o in s.occurrences}),
+        long_section_pages=long_section_pages,
         pipe_rows=pipe_rows,
         plan_pages=sorted({p.page for p in plans}),
         plan_scales={p.page: p.scale_note for p in plans},
+        markup_pages=markup_pages,
     )
     doc.close()
     return result

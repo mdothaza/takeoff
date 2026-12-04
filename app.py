@@ -137,6 +137,10 @@ if structures:
     with schedule_tab:
         st.caption("Read from the long sections on pages "
                    + ", ".join(str(p) for p in result.long_section_pages) + ".")
+        if result.markup_pages:
+            st.info("As-constructed changes are marked in red on pages "
+                    + ", ".join(str(p) for p in result.markup_pages)
+                    + ". The schedule uses the design values underneath them.")
         f1, f2, f3 = st.columns([2, 3, 2])
         networks = sorted({s.network for s in structures})
         kinds = sorted({s.kind for s in structures})

@@ -2,12 +2,14 @@
 
 ## Next
 1. Try more consultants' drawing sets (below) and fix what breaks.
+   Done: Riverbank Stage 2B (see RESULTS.md).
 2. Teach-by-example: click one label, say what each part is, save the
    format for that consultant.
-3. Sewer plans: read labels drawn as stacked numbers in circles; measure
-   sewer pipes.
-4. Join pipe runs across sheet match lines.
-5. Real supplier schedule columns and real Aspro rules (depth threshold
+3. Sewer plans: measure sewer pipes without setout coordinates (labels are
+   numbers in circles).
+4. Option to read the red as-constructed values instead of the design.
+5. Join pipe runs across sheet match lines.
+6. Real supplier schedule columns and real Aspro rules (depth threshold
    is still a 1.5 m placeholder).
 
 ## Later
@@ -22,8 +24,6 @@
   https://www.cedarwoods.com.au/sage/mvc/config/getattachment/61875b12-9067-4f93-8959-8ec62db92982/Sage-Stage-4-Civil-OPW-Approval.pdf
 - Unity Park Stage 8 (as constructed, has a pit schedule):
   https://unitypark.com.au/wp-content/uploads/2024/06/30063302-Unity-Park-Stage-8-Civilworks-ASCON-REV-C.pdf
-- Riverbank Stage 2B (as constructed, sewer long sections):
-  https://www.peet.com.au/queensland/riverbank/wp-content/uploads/sites/103/2025/06/Stage-2B-As-Cons-v2-09.06.2025.pdf
 - Park Ridge Stage 6, Logan (as constructed):
   https://tillermanparkridge.com.au/wp-content/uploads/2024/11/22-0447-PARK-RIDGE-STAGE-6-ASCON-LCC_20.11.24.pdf
 - Sunshine Coast Industrial Park Stage 2 (different long-section layout):
